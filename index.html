@@ -60,9 +60,20 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <div id="demoBanner" class="demobanner hidden"><span id="demoBannerText">🧪 MODO DEMONSTRAÇÃO — dados fictícios, sem acesso aos dados reais da congregação.</span><button class="btn warn" onclick="showPaywall(true)">Já tenho um código de ativação</button></div>
 <div id="paywallScreen" class="hidden" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(460px,100%)">
 <h2 id="paywallTitle">Período de teste encerrado</h2>
-<p id="paywallSub" class="muted">Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios por apenas <b>R$ 5,00 por 30 dias</b>.</p>
-<p class="muted">1. Faça o Pix de R$ 5,00.<br>2. Toque no botão abaixo e peça seu código no WhatsApp.<br>3. Digite o código recebido aqui para liberar mais 30 dias neste aparelho.</p>
-<a class="btn green" style="width:100%;text-align:center" target="_blank" rel="noopener" href="https://wa.me/5511910592208?text=Ol%C3%A1%21%20Fiz%20o%20Pix%20de%20R%24%205%2C00%20e%20quero%20o%20c%C3%B3digo%20de%20ativa%C3%A7%C3%A3o%20do%20Controle%20de%20Territ%C3%B3rios%20%2830%20dias%29%2C%20por%20favor.">Pedir código no WhatsApp</a>
+<p id="paywallSub" class="muted">Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios a partir de <b>R$ 5,00 por 30 dias</b>, com até 20% de desconto nos planos maiores.</p>
+<div class="field" style="margin:12px 0"><label>Escolha o plano</label>
+<select id="planSelect" onchange="atualizarPlanoTerritorios()"><option value="30">30 dias — R$ 5,00 (sem desconto)</option><option value="60">60 dias — R$ 9,50 (5% de desconto, economize R$ 0,50)</option><option value="120">120 dias — R$ 18,00 (10% de desconto, economize R$ 2,00)</option><option value="240">240 dias — R$ 34,00 (15% de desconto, economize R$ 6,00)</option><option value="365">12 meses (365 dias) — R$ 48,00 (20% de desconto, economize R$ 12,00)</option></select></div>
+<p class="muted" id="planNote">30 dias · R$ 5,00, sem desconto</p>
+<p class="muted">1. Faça o Pix do plano escolhido.<br>2. Toque no botão abaixo e peça seu código no WhatsApp.<br>3. Digite o código recebido aqui para liberar o período contratado neste aparelho.</p>
+<a class="btn green" id="paywallWa" style="width:100%;text-align:center" target="_blank" rel="noopener" href="#">Pedir código no WhatsApp</a>
+<script>
+var PLANOS_TERR=[{dias:30,rotulo:'30 dias',preco:'R$ 5,00',desconto:0,economia:null},{dias:60,rotulo:'60 dias',preco:'R$ 9,50',desconto:5,economia:'R$ 0,50'},{dias:120,rotulo:'120 dias',preco:'R$ 18,00',desconto:10,economia:'R$ 2,00'},{dias:240,rotulo:'240 dias',preco:'R$ 34,00',desconto:15,economia:'R$ 6,00'},{dias:365,rotulo:'12 meses (365 dias)',preco:'R$ 48,00',desconto:20,economia:'R$ 12,00'}];
+function atualizarPlanoTerritorios(){var sel=document.getElementById('planSelect');var p=PLANOS_TERR.find(function(x){return x.dias===Number(sel.value)})||PLANOS_TERR[0];
+document.getElementById('planNote').textContent=p.rotulo+' · '+p.preco+(p.desconto?' · '+p.desconto+'% de desconto · economize '+p.economia:', sem desconto');
+var msg='Olá! Quero assinar o Controle de Territórios no plano de '+p.rotulo+' por '+p.preco+(p.desconto?' ('+p.desconto+'% de desconto)':'')+'. Pode me passar a chave Pix? Após o pagamento, preciso do código de ativação desse plano.';
+var wa=document.getElementById('paywallWa');wa.href='https://wa.me/5511910592208?text='+encodeURIComponent(msg);wa.textContent='Pedir código no WhatsApp (Pix '+p.preco+')';}
+document.addEventListener('DOMContentLoaded',atualizarPlanoTerritorios);
+</script>
 <div class="field" style="margin:16px 0 10px"><label>Código de ativação</label><input id="licenseCode" placeholder="Digite o código recebido" autocomplete="off" style="text-transform:uppercase"></div>
 <button class="btn" id="licenseBtn" style="width:100%" onclick="activateLicense()">Ativar código</button>
 <div id="licenseMsg" class="muted" style="margin-top:12px"></div>
@@ -254,9 +265,9 @@ function updateTrialStatus(){
 window.showPaywall=early=>{
  $('authScreen').classList.add('hidden');$('appLayout').classList.add('hidden');$('demoBanner').classList.add('hidden');
  $('paywallScreen').classList.remove('hidden');
- $('paywallTitle').textContent=early?'Ativar código — R$ 5,00 por 30 dias':'Período de teste encerrado';
- $('paywallSub').innerHTML=early?'Digite o código recebido para liberar 30 dias neste aparelho.'
-  :'Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios por apenas <b>R$ 5,00 por 30 dias</b>.';
+ $('paywallTitle').textContent=early?'Ativar código — planos a partir de R$ 5,00':'Período de teste encerrado';
+ $('paywallSub').innerHTML=early?'Digite o código recebido para liberar o período do seu plano neste aparelho.'
+  :'Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios a partir de <b>R$ 5,00 por 30 dias</b>, com até 20% de desconto nos planos maiores.';
  $('licenseMsg').textContent='';
 };
 window.backToLogin=()=>{demoMode=false;$('paywallScreen').classList.add('hidden');$('appLayout').classList.add('hidden');$('demoBanner').classList.add('hidden');$('authScreen').classList.remove('hidden');updateTrialStatus()};
