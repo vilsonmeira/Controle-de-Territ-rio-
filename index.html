@@ -137,7 +137,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 
 <section id="schedule" class="view hidden">
 <div class="panel"><h3>Dirigentes por dia da semana</h3>
-<p class="muted">Escolha o dirigente de cada dia, de segunda a domingo. A folha do mês é montada automaticamente, incluindo os feriados.</p>
+<p class="muted">Escolha o dirigente de cada dia e período — manhã, tarde e noite — de segunda a domingo. Deixe “Sem designação” nos períodos sem saída. A folha do mês é montada automaticamente, incluindo os feriados.</p>
 <div id="weekScheduleForm"></div>
 <div class="row" style="margin-top:12px"><button class="btn" onclick="saveWeekSchedule()">Salvar dirigentes da semana</button></div>
 <div id="scheduleMsg" class="muted" style="margin-top:10px"></div></div>
@@ -325,25 +325,36 @@ function holidaysOf(year){
  add(-48,'Carnaval (segunda)');add(-47,'Carnaval (terça)');add(-2,'Sexta-feira Santa');add(60,'Corpus Christi');
  return map;
 }
+const PERIODS=[['manha','Manhã'],['tarde','Tarde'],['noite','Noite']];
 function renderWeekSchedule(){
  const el=$('weekScheduleForm');if(!el)return;
  const opts='<option value="">Sem designação</option>'+db.leaders.filter(l=>l.active).map(l=>'<option value="'+l.id+'">'+esc(l.name)+' ('+esc(l.role)+')</option>').join('');
- el.innerHTML=WEEK_ORDER.map(wd=>{
-  const row=db.schedule.find(s=>s.weekday===wd)||{};
-  return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="field"><label>'+WEEKDAYS[wd]+' — dirigente</label>'
-  +'<select id="schedLeader'+wd+'">'+opts+'</select></div>'
-  +'<div class="field"><label>Horário</label><input id="schedTime'+wd+'" type="time" value="'+esc(row.meeting_time||'')+'"></div>'
-  +'<div class="field"><label>Local de reunião</label><input id="schedPlace'+wd+'" value="'+esc(row.meeting_place||'')+'" placeholder="Ex.: Salão do Reino"></div></div>';
- }).join('');
- WEEK_ORDER.forEach(wd=>{const row=db.schedule.find(s=>s.weekday===wd);if(row?.leader_id)$('schedLeader'+wd).value=row.leader_id});
+ el.innerHTML=WEEK_ORDER.map(wd=>
+  '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+WEEKDAYS[wd]+'</b>'
+  +PERIODS.map(([period,label])=>
+   '<div class="row" style="margin-top:8px"><div class="field"><label>'+label+' — dirigente</label>'
+   +'<select id="schedLeader'+wd+period+'">'+opts+'</select></div>'
+   +'<div class="field"><label>Horário</label><input id="schedTime'+wd+period+'" type="time"></div>'
+   +'<div class="field"><label>Local de reunião</label><input id="schedPlace'+wd+period+'" placeholder="Ex.: Salão do Reino"></div></div>'
+  ).join('')+'</div>'
+ ).join('');
+ WEEK_ORDER.forEach(wd=>PERIODS.forEach(([period])=>{
+  const row=db.schedule.find(s=>s.weekday===wd&&s.period===period);
+  if(!row)return;
+  if(row.leader_id)$('schedLeader'+wd+period).value=row.leader_id;
+  $('schedTime'+wd+period).value=row.meeting_time||'';
+  $('schedPlace'+wd+period).value=row.meeting_place||'';
+ }));
 }
 window.saveWeekSchedule=async()=>{
  for(const wd of WEEK_ORDER){
-  const payload={weekday:wd,leader_id:$('schedLeader'+wd).value||null,meeting_time:$('schedTime'+wd).value||null,meeting_place:$('schedPlace'+wd).value.trim()||null,updated_at:new Date().toISOString()};
-  const {error}=await sb.from('territorio_weekly_schedule').upsert(payload);
-  if(error){$('scheduleMsg').textContent=error.message;return}
+  for(const [period] of PERIODS){
+   const payload={weekday:wd,period,leader_id:$('schedLeader'+wd+period).value||null,meeting_time:$('schedTime'+wd+period).value||null,meeting_place:$('schedPlace'+wd+period).value.trim()||null,updated_at:new Date().toISOString()};
+   const {error}=await sb.from('territorio_weekly_schedule').upsert(payload);
+   if(error){$('scheduleMsg').textContent=error.message;return}
+  }
  }
- $('scheduleMsg').textContent='Dirigentes da semana salvos.';
+ $('scheduleMsg').textContent='Dirigentes da semana salvos (manhã, tarde e noite).';
  await loadData();
 };
 function sheetHtml(){
@@ -357,18 +368,22 @@ function sheetHtml(){
   const date=new Date(year,month-1,day),wd=date.getDay();
   const key=year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
   const holiday=holidays[key];
-  const row=db.schedule.find(s=>s.weekday===wd)||{};
-  const leader=db.leaders.find(l=>l.id===row.leader_id);
+  const cell=period=>{
+   const row=db.schedule.find(s=>s.weekday===wd&&s.period===period)||{};
+   const leader=db.leaders.find(l=>l.id===row.leader_id);
+   if(!leader)return '—';
+   return '<b>'+esc(leader.name)+'</b> <span class="muted">('+esc(leader.role)+')</span>'
+    +(row.meeting_time?'<div class="muted">'+esc(row.meeting_time)+(row.meeting_place?' · '+esc(row.meeting_place):'')+'</div>':'');
+  };
   rows+='<tr'+(holiday?' style="background:#fff3dd"':'')+'><td>'+String(day).padStart(2,'0')+'/'+String(month).padStart(2,'0')+'</td>'
    +'<td>'+WEEKDAYS[wd]+(holiday?' <span class="pill amber">Feriado: '+esc(holiday)+'</span>':'')+'</td>'
-   +'<td><b>'+esc(leader?.name||'—')+'</b>'+(leader?' <span class="muted">('+esc(leader.role)+')</span>':'')+'</td>'
-   +'<td>'+esc(row.meeting_time||'')+'</td><td>'+esc(row.meeting_place||'')+'</td></tr>';
+   +'<td>'+cell('manha')+'</td><td>'+cell('tarde')+'</td><td>'+cell('noite')+'</td></tr>';
  }
  const cong=db.settings?.congregation_name||'';
  const servant=db.settings?.territory_servant||'';
  return '<h3 style="margin:0 0 4px">Folha de Designações — '+esc(monthName)+'</h3>'
   +'<div class="muted" style="margin-bottom:12px">'+esc(cong)+(servant?' · Servo de Território: '+esc(servant):'')+'</div>'
-  +'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Data</th><th>Dia</th><th>Dirigente</th><th>Horário</th><th>Local</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  +'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Data</th><th>Dia</th><th>Manhã</th><th>Tarde</th><th>Noite</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 window.renderSheet=()=>{const el=$('sheetArea');if(el)el.innerHTML=sheetHtml()};
 window.printSheet=()=>{
