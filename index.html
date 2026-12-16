@@ -137,7 +137,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 
 <section id="schedule" class="view hidden">
 <div class="panel"><h3>Dirigentes por dia da semana</h3>
-<p class="muted">Escolha o dirigente de cada dia e período — manhã, tarde e noite — de segunda a domingo. Deixe “Sem designação” nos períodos sem saída. A folha do mês é montada automaticamente, incluindo os feriados.</p>
+<p class="muted">De segunda a sexta, escolha o dirigente fixo de cada período — manhã, tarde e noite. No sábado e domingo, os dirigentes são sorteados em rodízio entre todos os dirigentes ativos. Deixe “Sem designação” nos períodos sem saída. A folha do mês é montada automaticamente, incluindo os feriados.</p>
 <div id="weekScheduleForm"></div>
 <div class="row" style="margin-top:12px"><button class="btn" onclick="saveWeekSchedule()">Salvar dirigentes da semana</button></div>
 <div id="scheduleMsg" class="muted" style="margin-top:10px"></div></div>
@@ -329,7 +329,7 @@ const PERIODS=[['manha','Manhã'],['tarde','Tarde'],['noite','Noite']];
 function renderWeekSchedule(){
  const el=$('weekScheduleForm');if(!el)return;
  const opts='<option value="">Sem designação</option>'+db.leaders.filter(l=>l.active).map(l=>'<option value="'+l.id+'">'+esc(l.name)+' ('+esc(l.role)+')</option>').join('');
- el.innerHTML=WEEK_ORDER.map(wd=>
+ el.innerHTML='<div class="note" style="margin-bottom:12px">Segunda a sexta: dirigentes fixos por horário. Sábado e domingo: dirigentes aleatórios, em rodízio entre todos os dirigentes ativos.</div>'+WEEK_ORDER.filter(wd=>wd>=1&&wd<=5).map(wd=>
   '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+WEEKDAYS[wd]+'</b>'
   +PERIODS.map(([period,label])=>
    '<div class="row" style="margin-top:8px"><div class="field"><label>'+label+' — dirigente</label>'
@@ -338,7 +338,7 @@ function renderWeekSchedule(){
    +'<div class="field"><label>Local de reunião</label><input id="schedPlace'+wd+period+'" placeholder="Ex.: Salão do Reino"></div></div>'
   ).join('')+'</div>'
  ).join('');
- WEEK_ORDER.forEach(wd=>PERIODS.forEach(([period])=>{
+ WEEK_ORDER.filter(wd=>wd>=1&&wd<=5).forEach(wd=>PERIODS.forEach(([period])=>{
   const row=db.schedule.find(s=>s.weekday===wd&&s.period===period);
   if(!row)return;
   if(row.leader_id)$('schedLeader'+wd+period).value=row.leader_id;
@@ -347,7 +347,7 @@ function renderWeekSchedule(){
  }));
 }
 window.saveWeekSchedule=async()=>{
- for(const wd of WEEK_ORDER){
+ for(const wd of WEEK_ORDER.filter(w=>w>=1&&w<=5)){
   for(const [period] of PERIODS){
    const payload={weekday:wd,period,leader_id:$('schedLeader'+wd+period).value||null,meeting_time:$('schedTime'+wd+period).value||null,meeting_place:$('schedPlace'+wd+period).value.trim()||null,updated_at:new Date().toISOString()};
    const {error}=await sb.from('territorio_weekly_schedule').upsert(payload);
@@ -370,7 +370,16 @@ function sheetHtml(){
   const holiday=holidays[key];
   const cell=period=>{
    const row=db.schedule.find(s=>s.weekday===wd&&s.period===period)||{};
-   const leader=db.leaders.find(l=>l.id===row.leader_id);
+   let leader=db.leaders.find(l=>l.id===row.leader_id);
+   if(wd===0||wd===6){
+    const pool=db.leaders.filter(l=>l.active).slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    if(pool.length){
+     const periodIndex=['manha','tarde','noite'].indexOf(period);
+     const seed=year*372+month*31+day;
+     const shuffled=pool.map((l,i)=>({l,k:((seed*2654435761+(i+1)*40503)>>>0)%100000})).sort((a,b)=>a.k-b.k).map(x=>x.l);
+     leader=shuffled[periodIndex%shuffled.length];
+    }
+   }
    if(!leader)return '—';
    return '<b>'+esc(leader.name)+'</b> <span class="muted">('+esc(leader.role)+')</span>'
     +(row.meeting_time?'<div class="muted">'+esc(row.meeting_time)+(row.meeting_place?' · '+esc(row.meeting_place):'')+'</div>':'');
