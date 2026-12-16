@@ -24,6 +24,18 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 .pill.green{background:#e4f6ee;color:#13744f}.pill.amber{background:#fff3dd;color:#8c5c11}.pill.red{background:#fde8e8;color:var(--red)}
 .hidden{display:none!important}.mapimg{width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
 .table{width:100%;border-collapse:collapse}.table td,.table th{padding:11px;border-bottom:1px solid var(--line);text-align:left}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.calhead{text-align:center;font-size:12px;font-weight:800;color:var(--muted);padding:6px 0}
+.calday{min-height:74px;border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff;cursor:pointer;text-align:left;font:inherit}
+.calday:hover{border-color:var(--blue)}
+.calday.today{outline:2px solid var(--blue)}
+.calday.selected{background:#eaf3fb;border-color:var(--blue)}
+.calday.holiday{background:#fff3dd}
+.calday .num{font-weight:900;font-size:16px}
+.calday .who{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35}
+.modal{position:fixed;inset:0;background:rgba(10,25,45,.72);z-index:100;display:grid;place-items:center;padding:16px}
+.modalcard{background:#fff;border-radius:16px;padding:18px;width:min(680px,100%);max-height:92dvh;overflow:auto}
+@media(max-width:800px){.calday{min-height:62px;padding:6px}.calday .who{display:none}.calday .num{font-size:15px}}
 .note{background:#fff7e6;color:#77520c;padding:12px;border-radius:10px;font-size:13px}
 @media(max-width:800px){
  html,body{width:100%;min-height:100dvh}
@@ -148,7 +160,12 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <div class="panel"><div class="row between"><h3>Folha de designações do mês</h3>
 <div class="row"><input type="month" id="sheetMonth"><button class="btn secondary" onclick="renderSheet()">Atualizar folha</button>
 <button class="btn" onclick="printSheet()">Imprimir folha</button></div></div>
+<div id="calendarArea" style="margin-top:14px"></div>
+<div id="dateDetail" style="margin-top:14px"></div>
 <div id="sheetArea" style="margin-top:14px"></div></div>
+<div id="mapModal" class="modal hidden" onclick="if(event.target===this)closeMapModal()"><div class="modalcard">
+<div class="row between"><h3 id="modalTitle" style="margin:0">Mapa</h3><button class="btn secondary" onclick="closeMapModal()">Fechar</button></div>
+<div id="modalBody" style="margin-top:12px"></div></div></div>
 </section>
 <section id="settings" class="view hidden">
 <div class="panel"><h3>Congregação e Servo de Território</h3>
@@ -416,7 +433,73 @@ function sheetHtml(){
   +'<div class="muted" style="margin-bottom:12px">'+esc(cong)+(servant?' · Servo de Território: '+esc(servant):'')+'</div>'
   +'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Data</th><th>Dia</th><th>Manhã</th><th>Tarde</th><th>Noite</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
-window.renderSheet=()=>{const el=$('sheetArea');if(el)el.innerHTML=sheetHtml()};
+let selectedDateKey='';
+function leadersForDate(date){
+ const wd=date.getDay(),year=date.getFullYear(),month=date.getMonth()+1,day=date.getDate();
+ return PERIODS.map(([period,label])=>{
+  const row=db.schedule.find(s=>s.weekday===wd&&s.period===period)||{};
+  let leader=(wd===0||wd===6)&&period!=='manha'?null:db.leaders.find(l=>l.id===row.leader_id);
+  if((wd===0||wd===6)&&period==='manha'){
+   const pool=db.leaders.filter(l=>l.active).slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+   if(pool.length){
+    const seed=year*372+month*31+day;
+    leader=pool.map((l,i)=>({l,k:((seed*2654435761+(i+1)*40503)>>>0)%100000})).sort((a,b)=>a.k-b.k)[0].l;
+   }
+  }
+  return {period,label,leader,row};
+ });
+}
+function renderCalendar(){
+ const el=$('calendarArea');if(!el)return;
+ const monthVal=$('sheetMonth')?.value||new Date().toISOString().slice(0,7);
+ const [year,month]=monthVal.split('-').map(Number);
+ const holidays=holidaysOf(year);
+ const first=new Date(year,month-1,1),lastDay=new Date(year,month,0).getDate();
+ const today=new Date(),todayKey=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+ let html='<div class="calgrid">'+['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(d=>'<div class="calhead">'+d+'</div>').join('');
+ for(let i=0;i<first.getDay();i++)html+='<div></div>';
+ for(let day=1;day<=lastDay;day++){
+  const date=new Date(year,month-1,day);
+  const key=year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  const holiday=holidays[key];
+  const who=leadersForDate(date).filter(x=>x.leader).map(x=>x.label+': '+x.leader.name).join('<br>');
+  html+='<button class="calday'+(holiday?' holiday':'')+(key===todayKey?' today':'')+(key===selectedDateKey?' selected':'')+'" onclick="selectDate(\''+key+'\')">'
+   +'<div class="num">'+day+'</div>'+(holiday?'<div class="who">🎉 '+esc(holiday)+'</div>':'')
+   +(who?'<div class="who">'+esc(who).replaceAll('&lt;br&gt;','<br>')+'</div>':'')+'</button>';
+ }
+ el.innerHTML=html+'</div>';
+}
+window.selectDate=key=>{
+ selectedDateKey=key;renderCalendar();
+ const [year,month,day]=key.split('-').map(Number);
+ const date=new Date(year,month-1,day);
+ const holiday=holidaysOf(year)[key];
+ const periods=leadersForDate(date);
+ $('dateDetail').innerHTML='<div class="card"><h3 style="margin-top:0">'+date.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})+'</h3>'
+  +(holiday?'<div class="note" style="margin-bottom:12px">🎉 Feriado: '+esc(holiday)+'</div>':'')
+  +periods.map(({label,leader,row})=>{
+    const maps=leader?db.maps.filter(m=>m.leaderId===leader.id):[];
+    return '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+label+':</b> '
+     +(leader?esc(leader.name)+' <span class="muted">('+esc(leader.role)+')</span>':'<span class="muted">Sem designação</span>')
+     +(row.meeting_time?' <span class="muted">· '+esc(row.meeting_time)+(row.meeting_place?' · '+esc(row.meeting_place):'')+'</span>':'')
+     +(maps.length?'<div class="row" style="margin-top:10px">'+maps.map(m=>'<button class="btn secondary" onclick="openMapModal(\''+m.id+'\')">🗺️ Mapa '+esc(m.number)+'</button>').join('')+'</div>'
+       :leader?'<div class="muted" style="margin-top:6px">Nenhum mapa designado para este dirigente no momento.</div>':'')
+     +'</div>';
+  }).join('')+'</div>';
+ $('dateDetail').scrollIntoView({behavior:'smooth',block:'nearest'});
+};
+window.openMapModal=id=>{
+ const m=db.maps.find(x=>x.id===id);if(!m)return;
+ $('modalTitle').textContent=mapLabel(m);
+ $('modalBody').innerHTML='<div><b>Dirigente:</b> '+esc(leaderName(m.leaderId))+'</div>'
+  +'<div><b>Quadras/ruas:</b> '+esc(m.blocks||'-')+'</div>'
+  +'<div><b>Status:</b> '+esc(m.status.replaceAll('_',' '))+'</div>'
+  +(m.notes?'<div><b>Observações:</b> '+esc(m.notes)+'</div>':'')
+  +(m.photo?'<img class="mapimg" style="margin-top:14px;max-height:none" src="'+m.photo+'" alt="Foto do '+esc(mapLabel(m))+'">':'<p class="muted">Este mapa ainda não tem foto.</p>');
+ $('mapModal').classList.remove('hidden');
+};
+window.closeMapModal=()=>$('mapModal').classList.add('hidden');
+window.renderSheet=()=>{renderCalendar();const el=$('sheetArea');if(el)el.innerHTML=sheetHtml()};
 window.printSheet=()=>{
  const w=window.open('','_blank');
  w.document.write('<title>Folha de Designações</title><style>body{font:14px Arial}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:7px;text-align:left}.muted{color:#555}.pill{background:#fff3dd;padding:2px 7px;border-radius:99px;font-size:11px}</style>'+sheetHtml()+'<script>print()<\/script>');
