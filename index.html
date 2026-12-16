@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#123e70"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><title>Território em Campo · Controle de Mapas</title>
+<meta name="theme-color" content="#123e70"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><title>Controle de Territórios</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Controle de Territórios">
+<meta name="application-name" content="Controle de Territórios">
 <style>
 :root{--navy:#123e70;--blue:#1769aa;--bg:#f2f6fb;--ink:#172b45;--muted:#64748b;--line:#dce5ef;--green:#16845b;--amber:#b7791f;--red:#b42318}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Inter,system-ui,Arial}
@@ -22,9 +27,9 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 @media(max-width:800px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto}.navbtn{white-space:nowrap;width:auto}.main{padding:14px}}
 @media print{body>*{display:none!important}#printArea{display:block!important}}
 </style></head><body>
-<header><h1>🗺️ TERRITÓRIO EM CAMPO</h1><small>Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></header>
+<header><div class="row"><img src="icon-192.png" alt="Ícone Controle de Territórios" width="48" height="48" style="border-radius:12px"><div><h1 style="margin:0">Controle de Territórios</h1><small id="headerSub">Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></div></div></header>
 <div id="authScreen" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Acesso do território</h2><p class="muted">Entre com e-mail e senha cadastrados pelo administrador.</p>
-<form id="loginForm"><div class="field" style="margin:12px 0"><label>E-mail</label><input id="loginEmail" type="email" required autocomplete="username"></div>
+<form id="loginForm"><div class="field" style="margin:12px 0"><label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="username" placeholder="Ex.: valdirmeira"></div>
 <div class="field" style="margin:12px 0"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
 <button class="btn" style="width:100%">Entrar</button></form><div id="authMsg" class="muted" style="margin-top:12px"></div></div></div>
 <div class="layout hidden" id="appLayout"><nav>
@@ -32,7 +37,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <button class="navbtn" data-view="maps">🗺️ Mapas / territórios</button>
 <button class="navbtn" data-view="leaders">👥 Dirigentes de campo</button>
 <button class="navbtn" data-view="movements">↔ Entrada e saída</button>
-<button class="navbtn" data-view="share">💬 Compartilhar</button><button class="navbtn" id="logoutBtn">⎋ Sair</button>
+<button class="navbtn" data-view="share">💬 Compartilhar</button><button class="navbtn" data-view="settings">⚙ Congregação</button><button class="navbtn" id="logoutBtn">⎋ Sair</button>
 </nav><main class="main">
 
 <section id="dashboard" class="view">
@@ -114,6 +119,15 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 </div></div>
 </section>
 
+<section id="settings" class="view hidden">
+<div class="panel"><h3>Congregação e Servo de Território</h3>
+<form id="settingsForm" class="form">
+<div class="field"><label>Nome da congregação</label><input id="congregationName" placeholder="Ex.: Congregação Jardim das Flores"></div>
+<div class="field"><label>Servo de Território</label><input id="territoryServant" placeholder="Nome do servo de território"></div>
+<div class="field" style="justify-content:end"><button class="btn">Salvar</button></div>
+</form><div id="settingsMsg" class="muted" style="margin-top:10px"></div>
+<p class="muted">O nome da congregação e do Servo de Território aparecem no topo do aplicativo para todos que entrarem.</p></div>
+</section>
 </main></div>
 <script>
 const SUPABASE_URL='https://zeejleodbzmtvtowwhaq.supabase.co';
@@ -276,6 +290,9 @@ async function loadData(){
   const byPath={};(signed||[]).forEach(s=>{if(s.signedUrl)byPath[s.path]=s.signedUrl});
   db.maps.forEach(m=>m.photo=byPath[m.photo_path]||'');
  }
+ const {data:settings}=await sb.from('territorio_settings').select('*').eq('id',1).maybeSingle();
+ if(settings){$('congregationName').value=settings.congregation_name||'';$('territoryServant').value=settings.territory_servant||'';
+  $('headerSub').textContent=(settings.congregation_name?settings.congregation_name+' · ':'')+(settings.territory_servant?'Servo de Território: '+settings.territory_servant:'Controle de mapas e serviço de campo');}
  db.movements=(movements.data||[]).map(x=>({...x,mapId:x.map_id,leaderId:x.leader_id,outAt:x.out_at,returnedAt:x.returned_at}));
  render();
 }
@@ -287,10 +304,19 @@ async function boot(){
  member=me;$('authScreen').classList.add('hidden');$('appLayout').classList.remove('hidden');
  await loadData();
 }
+$('settingsForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const payload={id:1,congregation_name:$('congregationName').value.trim(),territory_servant:$('territoryServant').value.trim(),updated_at:new Date().toISOString()};
+ const {error}=await sb.from('territorio_settings').upsert(payload);
+ $('settingsMsg').textContent=error?error.message:'Congregação e Servo de Território salvos.';
+ if(!error)await loadData();
+});
 $('loginForm').addEventListener('submit',async e=>{
  e.preventDefault();$('authMsg').textContent='Verificando acesso...';
- const {error}=await sb.auth.signInWithPassword({email:$('loginEmail').value.trim(),password:$('loginPassword').value});
- if(error){$('authMsg').textContent='Não foi possível entrar. Confira e-mail e senha.';return}
+ let loginId=$('loginEmail').value.trim().toLowerCase().replace(/\s+/g,'');
+ if(!loginId.includes('@'))loginId=loginId+'@controle-territorio.app';
+ const {error}=await sb.auth.signInWithPassword({email:loginId,password:$('loginPassword').value});
+ if(error){$('authMsg').textContent='Não foi possível entrar. Confira usuário e senha.';return}
  await boot();
 });
 $('logoutBtn').onclick=async()=>{await sb.auth.signOut();location.reload()};
