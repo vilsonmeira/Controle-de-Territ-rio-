@@ -109,6 +109,10 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <div class="field"><label>Participantes</label><input id="outPeople" placeholder="Nomes de quem saiu junto"></div>
 <div class="field" style="justify-content:end"><button class="btn">Registrar saída</button></div>
 </form><div id="outMsg" class="muted"></div></div>
+<div class="panel"><h3>Designações automáticas</h3>
+<p class="muted">Distribui os mapas disponíveis, em sequência numérica, entre todos os dirigentes ativos, um mapa para cada um, repetindo o rodízio até todos os mapas serem designados. Depois, envie o link de cada designação pelo WhatsApp cadastrado.</p>
+<button class="btn" onclick="automaticAssignments()">▶ Fazer designações automáticas</button>
+<div id="autoMsg" class="muted" style="margin-top:10px"></div></div>
 <div class="panel"><h3>Em campo agora — registrar retorno</h3><div id="inFieldList"></div></div>
 <div class="panel"><h3>Histórico de entrada e saída</h3><div id="historyList"></div></div>
 </section>
@@ -264,6 +268,24 @@ $('outForm').addEventListener('submit',async e=>{
  await loadData();$('outMsg').textContent='Saída registrada para '+mapLabel(m)+'. Abrindo o WhatsApp do dirigente com o link da designação...';
  if(movement)await sendAssignmentWhats(movement.id);
 });
+window.automaticAssignments=async()=>{
+ const leaders=db.leaders.filter(l=>l.active).slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ const maps=db.maps.filter(m=>m.status==='disponivel').slice().sort((a,b)=>(parseInt(a.number,10)||0)-(parseInt(b.number,10)||0));
+ if(!leaders.length){alert('Cadastre dirigentes ativos primeiro.');return}
+ if(!maps.length){alert('Não há mapas disponíveis para designar.');return}
+ if(!confirm('Designar automaticamente '+maps.length+' mapa(s) em sequência entre '+leaders.length+' dirigente(s)?'))return;
+ $('autoMsg').textContent='Criando designações em sequência...';
+ let done=0;
+ for(let i=0;i<maps.length;i++){
+  const map=maps[i],leader=leaders[i%leaders.length],when=new Date().toISOString();
+  const {error}=await sb.from('territorio_movements').insert({map_id:map.id,leader_id:leader.id,out_at:when,people:'Designação automática'});
+  if(error){$('autoMsg').textContent=error.message;break}
+  await sb.from('territorio_maps').update({status:'em_campo',last_out:when,leader_id:leader.id}).eq('id',map.id);
+  done++;
+ }
+ await loadData();
+ $('autoMsg').textContent=done+' designação(ões) criada(s) em sequência. Use o botão “Enviar link no WhatsApp” em cada mapa em campo para enviar ao dirigente.';
+};
 window.registerReturn=async id=>{
  const x=db.movements.find(y=>y.id===id);if(!x)return;
  const when=new Date().toISOString();
