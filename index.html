@@ -6,6 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Controle de Territórios">
 <meta name="application-name" content="Controle de Territórios">
+<meta name="robots" content="noindex,nofollow">
 <style>
 :root{--navy:#123e70;--blue:#1769aa;--bg:#f2f6fb;--ink:#172b45;--muted:#64748b;--line:#dce5ef;--green:#16845b;--amber:#b7791f;--red:#b42318}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Inter,system-ui,Arial}
@@ -193,7 +194,7 @@ function render(){
   +'<button class="btn danger" onclick="deleteMap(\''+m.id+'\')">Apagar</button></div></div>').join('')||'<p class="muted">Nenhum mapa cadastrado.</p>';
  $('leadersList').innerHTML=db.leaders.map(l=>'<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.role)+' · '+esc(l.group||'')+' · '+esc(l.phone||'sem telefone')+'</div></div><div class="row"><span class="pill '+(l.active?'green':'amber')+'">'+(l.active?'ativo':'inativo')+'</span><button class="btn secondary" onclick="editLeader(\''+l.id+'\')">Editar</button><button class="btn secondary" onclick="toggleLeader(\''+l.id+'\')">'+(l.active?'Desativar':'Ativar')+'</button><button class="btn danger" onclick="deleteLeader(\''+l.id+'\')">Apagar</button></div></div>').join('')||'<p class="muted">Nenhum dirigente cadastrado.</p>';
  const open=db.movements.filter(x=>!x.returnedAt);
- $('inFieldList').innerHTML=open.map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(m?mapLabel(m):'Mapa')+'</b><div class="muted">Saiu com '+esc(leaderName(x.leaderId))+' em '+new Date(x.outAt).toLocaleString('pt-BR')+(x.people?' · '+esc(x.people):'')+'</div></div><button class="btn green" onclick="sendAssignmentWhats(\''+x.id+'\')">Enviar link no WhatsApp</button><button class="btn secondary" onclick="registerReturn(\''+x.id+'\')">Registrar retorno</button></div>'}).join('')||'<p class="muted">Nenhum mapa em campo agora.</p>';
+ $('inFieldList').innerHTML=open.map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(m?mapLabel(m):'Mapa')+'</b><div class="muted">Saiu com '+esc(leaderName(x.leaderId))+' em '+new Date(x.outAt).toLocaleString('pt-BR')+(x.people?' · '+esc(x.people):'')+'</div></div><button class="btn green" onclick="sendAssignmentWhats(\''+x.id+'\')">Enviar link no WhatsApp</button><button class="btn warn" onclick="revokeAssignmentLink(\''+x.id+'\')">Revogar link</button><button class="btn secondary" onclick="registerReturn(\''+x.id+'\')">Registrar retorno</button></div>'}).join('')||'<p class="muted">Nenhum mapa em campo agora.</p>';
  $('historyList').innerHTML=db.movements.slice().reverse().map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div style="padding:10px;border-bottom:1px solid var(--line)"><b>'+esc(m?mapLabel(m):'Mapa')+'</b> · '+esc(leaderName(x.leaderId))+'<div class="muted">Saída: '+new Date(x.outAt).toLocaleString('pt-BR')+' · Retorno: '+(x.returnedAt?new Date(x.returnedAt).toLocaleString('pt-BR'):'em campo')+(x.people?' · '+esc(x.people):'')+'</div></div>'}).join('')||'<p class="muted">Sem movimentações ainda.</p>';
 }
 $('mapSearch').addEventListener('input',render);
@@ -328,12 +329,18 @@ window.sendAssignmentWhats=async movementId=>{
   const {data}=await sb.storage.from('territorio-mapas').createSignedUrl(m.photo_path,60*60*24*30);
   photoUrl=data?.signedUrl||null;
  }
+ await sb.from('territorio_assignment_tokens').update({revoked_at:new Date().toISOString()}).eq('movement_id',movementId).is('revoked_at',null);
  const {error}=await sb.from('territorio_assignment_tokens').insert({movement_id:movementId,token_hash:await sha256Hex(token),photo_signed_url:photoUrl});
  if(error){alert(error.message);return}
  const link=location.origin+location.pathname+'?designacao='+token;
  const text='Olá, '+leader.name+'! Você recebeu uma designação de território.\n\n🗺️ *'+mapLabel(m)+'*\nQuadras/ruas: '+(m.blocks||'-')+'\nSaída: '+new Date(x.outAt).toLocaleString('pt-BR')+'\n\nVeja os dados e a foto do mapa neste link:\n'+link;
  const full=digits.startsWith('55')?digits:'55'+digits;
  window.open('https://wa.me/'+full+'?text='+encodeURIComponent(text),'_blank');
+};
+window.revokeAssignmentLink=async movementId=>{
+ if(!confirm('Revogar o link desta designação? Quem tiver o link não conseguirá mais ver o mapa.'))return;
+ const {error}=await sb.from('territorio_assignment_tokens').update({revoked_at:new Date().toISOString()}).eq('movement_id',movementId).is('revoked_at',null);
+ alert(error?error.message:'Link revogado. Para liberar de novo, envie um novo link pelo WhatsApp.');
 };
 async function showAssignment(token){
  $('assignmentScreen').classList.remove('hidden');$('authScreen').classList.add('hidden');
