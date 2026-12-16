@@ -137,7 +137,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 
 <section id="schedule" class="view hidden">
 <div class="panel"><h3>Dirigentes por dia da semana</h3>
-<p class="muted">De segunda a sexta, escolha o dirigente fixo de cada período — manhã, tarde e noite. No sábado e domingo, os dirigentes são sorteados em rodízio entre todos os dirigentes ativos. Deixe “Sem designação” nos períodos sem saída. A folha do mês é montada automaticamente, incluindo os feriados.</p>
+<p class="muted">De segunda a sexta, escolha o dirigente fixo de cada período — manhã, tarde e noite. No sábado e domingo, somente pela manhã, os dirigentes são sorteados em rodízio entre todos os dirigentes ativos. Deixe “Sem designação” nos períodos sem saída. A folha do mês é montada automaticamente, incluindo os feriados.</p>
 <div id="weekScheduleForm"></div>
 <div class="row" style="margin-top:12px"><button class="btn" onclick="saveWeekSchedule()">Salvar dirigentes da semana</button></div>
 <div id="scheduleMsg" class="muted" style="margin-top:10px"></div></div>
@@ -329,7 +329,7 @@ const PERIODS=[['manha','Manhã'],['tarde','Tarde'],['noite','Noite']];
 function renderWeekSchedule(){
  const el=$('weekScheduleForm');if(!el)return;
  const opts='<option value="">Sem designação</option>'+db.leaders.filter(l=>l.active).map(l=>'<option value="'+l.id+'">'+esc(l.name)+' ('+esc(l.role)+')</option>').join('');
- el.innerHTML='<div class="note" style="margin-bottom:12px">Segunda a sexta: dirigentes fixos por horário. Sábado e domingo: dirigentes aleatórios, em rodízio entre todos os dirigentes ativos.</div>'+WEEK_ORDER.filter(wd=>wd>=1&&wd<=5).map(wd=>
+ el.innerHTML='<div class="note" style="margin-bottom:12px">Segunda a sexta: dirigentes fixos por horário. Sábado e domingo: dirigentes aleatórios somente pela manhã, em rodízio entre todos os dirigentes ativos.</div>'+WEEK_ORDER.filter(wd=>wd>=1&&wd<=5).map(wd=>
   '<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>'+WEEKDAYS[wd]+'</b>'
   +PERIODS.map(([period,label])=>
    '<div class="row" style="margin-top:8px"><div class="field"><label>'+label+' — dirigente</label>'
@@ -370,8 +370,8 @@ function sheetHtml(){
   const holiday=holidays[key];
   const cell=period=>{
    const row=db.schedule.find(s=>s.weekday===wd&&s.period===period)||{};
-   let leader=db.leaders.find(l=>l.id===row.leader_id);
-   if(wd===0||wd===6){
+   let leader=(wd===0||wd===6)&&period!=='manha'?null:db.leaders.find(l=>l.id===row.leader_id);
+   if((wd===0||wd===6)&&period==='manha'){
     const pool=db.leaders.filter(l=>l.active).slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
     if(pool.length){
      const periodIndex=['manha','tarde','noite'].indexOf(period);
