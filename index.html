@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123e70"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><title>Controle de Territórios</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -24,11 +24,26 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 .hidden{display:none!important}.mapimg{width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
 .table{width:100%;border-collapse:collapse}.table td,.table th{padding:11px;border-bottom:1px solid var(--line);text-align:left}
 .note{background:#fff7e6;color:#77520c;padding:12px;border-radius:10px;font-size:13px}
-@media(max-width:800px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto}.navbtn{white-space:nowrap;width:auto}.main{padding:14px}}
+@media(max-width:800px){
+ html,body{width:100%;min-height:100dvh}
+ header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+ .layout{grid-template-columns:1fr;min-height:calc(100dvh - 76px)}
+ nav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;overflow-x:auto;padding:8px 6px calc(8px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);background:#fff}
+ .navbtn{white-space:nowrap;width:auto;padding:12px 10px;font-size:13px}
+ .main{width:100%;max-width:none;padding:14px 12px 96px}
+ .card,.panel{border-radius:14px;padding:15px}
+ .btn{padding:13px 15px;min-height:48px}
+ input,select,textarea{width:100%;min-height:48px;font-size:16px}
+ .field{min-width:100%}
+ .grid{grid-template-columns:1fr 1fr}
+ .metric{font-size:26px}
+}
 @media print{body>*{display:none!important}#printArea{display:block!important}}
 </style></head><body>
 <header><div class="row"><img src="icon.svg" alt="Ícone Controle de Territórios" width="48" height="48" style="border-radius:12px"><div><h1 style="margin:0">Controle de Territórios</h1><small id="headerSub">Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></div></div></header>
-<div id="authScreen" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Acesso do território</h2><p class="muted">Entre com e-mail e senha cadastrados pelo administrador.</p>
+<div id="assignmentScreen" class="hidden" style="min-height:100dvh;padding:16px"><div class="card" style="width:min(640px,100%);margin:auto">
+<h2 id="asTitle">Designação de território</h2><div id="asBody" class="muted">Carregando designação...</div></div></div>
+<div id="authScreen"  style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Acesso do território</h2><p class="muted">Entre com e-mail e senha cadastrados pelo administrador.</p>
 <form id="loginForm"><div class="field" style="margin:12px 0"><label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="username" placeholder="Ex.: valdirmeira"></div>
 <div class="field" style="margin:12px 0"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
 <button class="btn" style="width:100%">Entrar</button></form><div id="authMsg" class="muted" style="margin-top:12px"></div></div></div>
@@ -178,7 +193,7 @@ function render(){
   +'<button class="btn danger" onclick="deleteMap(\''+m.id+'\')">Apagar</button></div></div>').join('')||'<p class="muted">Nenhum mapa cadastrado.</p>';
  $('leadersList').innerHTML=db.leaders.map(l=>'<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.role)+' · '+esc(l.group||'')+' · '+esc(l.phone||'sem telefone')+'</div></div><div class="row"><span class="pill '+(l.active?'green':'amber')+'">'+(l.active?'ativo':'inativo')+'</span><button class="btn secondary" onclick="editLeader(\''+l.id+'\')">Editar</button><button class="btn secondary" onclick="toggleLeader(\''+l.id+'\')">'+(l.active?'Desativar':'Ativar')+'</button><button class="btn danger" onclick="deleteLeader(\''+l.id+'\')">Apagar</button></div></div>').join('')||'<p class="muted">Nenhum dirigente cadastrado.</p>';
  const open=db.movements.filter(x=>!x.returnedAt);
- $('inFieldList').innerHTML=open.map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(m?mapLabel(m):'Mapa')+'</b><div class="muted">Saiu com '+esc(leaderName(x.leaderId))+' em '+new Date(x.outAt).toLocaleString('pt-BR')+(x.people?' · '+esc(x.people):'')+'</div></div><button class="btn green" onclick="registerReturn(\''+x.id+'\')">Registrar retorno</button></div>'}).join('')||'<p class="muted">Nenhum mapa em campo agora.</p>';
+ $('inFieldList').innerHTML=open.map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(m?mapLabel(m):'Mapa')+'</b><div class="muted">Saiu com '+esc(leaderName(x.leaderId))+' em '+new Date(x.outAt).toLocaleString('pt-BR')+(x.people?' · '+esc(x.people):'')+'</div></div><button class="btn green" onclick="sendAssignmentWhats(\''+x.id+'\')">Enviar link no WhatsApp</button><button class="btn secondary" onclick="registerReturn(\''+x.id+'\')">Registrar retorno</button></div>'}).join('')||'<p class="muted">Nenhum mapa em campo agora.</p>';
  $('historyList').innerHTML=db.movements.slice().reverse().map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div style="padding:10px;border-bottom:1px solid var(--line)"><b>'+esc(m?mapLabel(m):'Mapa')+'</b> · '+esc(leaderName(x.leaderId))+'<div class="muted">Saída: '+new Date(x.outAt).toLocaleString('pt-BR')+' · Retorno: '+(x.returnedAt?new Date(x.returnedAt).toLocaleString('pt-BR'):'em campo')+(x.people?' · '+esc(x.people):'')+'</div></div>'}).join('')||'<p class="muted">Sem movimentações ainda.</p>';
 }
 $('mapSearch').addEventListener('input',render);
@@ -230,10 +245,11 @@ $('outForm').addEventListener('submit',async e=>{
  const m=db.maps.find(x=>x.id===$('outMap').value);if(!m)return;
  if(m.status==='em_campo'){$('outMsg').textContent='Este mapa já está em campo. Registre o retorno primeiro.';return}
  const when=new Date($('outWhen').value).toISOString();
- const {error}=await sb.from('territorio_movements').insert({map_id:m.id,leader_id:$('outLeader').value||null,out_at:when,people:$('outPeople').value.trim()||null});
+ const {data:movement,error}=await sb.from('territorio_movements').insert({map_id:m.id,leader_id:$('outLeader').value||null,out_at:when,people:$('outPeople').value.trim()||null}).select('id').single();
  if(error){$('outMsg').textContent=error.message;return}
  await sb.from('territorio_maps').update({status:'em_campo',last_out:when,leader_id:$('outLeader').value||null}).eq('id',m.id);
- await loadData();$('outMsg').textContent='Saída registrada para '+mapLabel(m)+'.';
+ await loadData();$('outMsg').textContent='Saída registrada para '+mapLabel(m)+'. Abrindo o WhatsApp do dirigente com o link da designação...';
+ if(movement)await sendAssignmentWhats(movement.id);
 });
 window.registerReturn=async id=>{
  const x=db.movements.find(y=>y.id===id);if(!x)return;
@@ -296,6 +312,47 @@ async function loadData(){
  db.movements=(movements.data||[]).map(x=>({...x,mapId:x.map_id,leaderId:x.leader_id,outAt:x.out_at,returnedAt:x.returned_at}));
  render();
 }
+async function sha256Hex(text){
+ const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+ return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+window.sendAssignmentWhats=async movementId=>{
+ const x=db.movements.find(y=>y.id===movementId);if(!x)return;
+ const m=db.maps.find(y=>y.id===x.mapId);
+ const leader=db.leaders.find(l=>l.id===x.leaderId);
+ const digits=(leader?.phone||'').replace(/\D/g,'');
+ if(!digits){alert('Cadastre o WhatsApp do dirigente '+(leader?.name||'')+' na aba Dirigentes para enviar o link.');show('leaders');return}
+ const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');
+ let photoUrl=null;
+ if(m?.photo_path){
+  const {data}=await sb.storage.from('territorio-mapas').createSignedUrl(m.photo_path,60*60*24*30);
+  photoUrl=data?.signedUrl||null;
+ }
+ const {error}=await sb.from('territorio_assignment_tokens').insert({movement_id:movementId,token_hash:await sha256Hex(token),photo_signed_url:photoUrl});
+ if(error){alert(error.message);return}
+ const link=location.origin+location.pathname+'?designacao='+token;
+ const text='Olá, '+leader.name+'! Você recebeu uma designação de território.\n\n🗺️ *'+mapLabel(m)+'*\nQuadras/ruas: '+(m.blocks||'-')+'\nSaída: '+new Date(x.outAt).toLocaleString('pt-BR')+'\n\nVeja os dados e a foto do mapa neste link:\n'+link;
+ const full=digits.startsWith('55')?digits:'55'+digits;
+ window.open('https://wa.me/'+full+'?text='+encodeURIComponent(text),'_blank');
+};
+async function showAssignment(token){
+ $('assignmentScreen').classList.remove('hidden');$('authScreen').classList.add('hidden');
+ const {data,error}=await sb.rpc('territorio_assignment_by_token',{p_token:token});
+ if(error||!data?.found){$('asBody').textContent='Link inválido ou vencido. Peça um novo link ao Servo de Território.';return}
+ $('asTitle').textContent='Território '+data.number+' — '+data.name;
+ $('asBody').innerHTML=
+  (data.congregation_name?'<div><b>Congregação:</b> '+esc(data.congregation_name)+'</div>':'')
+  +(data.territory_servant?'<div><b>Servo de Território:</b> '+esc(data.territory_servant)+'</div>':'')
+  +'<div style="margin-top:10px"><b>Dirigente:</b> '+esc(data.leader_name||'-')+(data.leader_role?' ('+esc(data.leader_role)+')':'')+'</div>'
+  +'<div><b>Quadras/ruas:</b> '+esc(data.blocks||'-')+'</div>'
+  +'<div><b>Tipo:</b> '+esc(data.type||'-')+'</div>'
+  +'<div><b>Saída:</b> '+new Date(data.out_at).toLocaleString('pt-BR')+'</div>'
+  +'<div><b>Retorno:</b> '+(data.returned_at?new Date(data.returned_at).toLocaleString('pt-BR'):'em campo')+'</div>'
+  +(data.people?'<div><b>Participantes:</b> '+esc(data.people)+'</div>':'')
+  +(data.notes?'<div><b>Observações:</b> '+esc(data.notes)+'</div>':'')
+  +(data.photo_signed_url?'<img class="mapimg" style="margin-top:14px" src="'+esc(data.photo_signed_url)+'" alt="Foto do mapa do território">':'')
+  +(data.cloud_url?'<div style="margin-top:14px"><a class="btn secondary" target="_blank" rel="noopener" href="'+esc(data.cloud_url)+'">Abrir mapa na nuvem</a></div>':'');
+}
 async function boot(){
  const {data:{user}}=await sb.auth.getUser();
  if(!user)return;
@@ -320,5 +377,7 @@ $('loginForm').addEventListener('submit',async e=>{
  await boot();
 });
 $('logoutBtn').onclick=async()=>{await sb.auth.signOut();location.reload()};
-sb.auth.getSession().then(({data:{session}})=>{if(session)boot()});
+const assignmentToken=new URLSearchParams(location.search).get('designacao');
+if(assignmentToken){history.replaceState({},'',location.pathname);showAssignment(assignmentToken)}
+else sb.auth.getSession().then(({data:{session}})=>{if(session)boot()});
 </script></body></html>
