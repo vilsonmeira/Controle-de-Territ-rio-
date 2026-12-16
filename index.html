@@ -36,6 +36,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 .modal{position:fixed;inset:0;background:rgba(10,25,45,.72);z-index:100;display:grid;place-items:center;padding:16px}
 .modalcard{background:#fff;border-radius:16px;padding:18px;width:min(680px,100%);max-height:92dvh;overflow:auto}
 @media(max-width:800px){.calday{min-height:62px;padding:6px}.calday .who{display:none}.calday .num{font-size:15px}}
+.demobanner{background:#fff3dd;border-bottom:2px solid #e5b95c;color:#77520c;padding:12px 16px;font-weight:700;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .note{background:#fff7e6;color:#77520c;padding:12px;border-radius:10px;font-size:13px}
 @media(max-width:800px){
  html,body{width:100%;min-height:100dvh}
@@ -56,10 +57,25 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <header><div class="row"><img src="icon.svg" alt="Ícone Controle de Territórios" width="48" height="48" style="border-radius:12px"><div><h1 style="margin:0">Controle de Territórios</h1><small id="headerSub">Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></div></div></header>
 <div id="assignmentScreen" class="hidden" style="min-height:100dvh;padding:16px"><div class="card" style="width:min(640px,100%);margin:auto">
 <h2 id="asTitle">Designação de território</h2><div id="asBody" class="muted">Carregando designação...</div></div></div>
+<div id="demoBanner" class="demobanner hidden"><span id="demoBannerText">🧪 MODO DEMONSTRAÇÃO — dados fictícios, sem acesso aos dados reais da congregação.</span><button class="btn warn" onclick="showPaywall(true)">Já tenho um código de ativação</button></div>
+<div id="paywallScreen" class="hidden" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(460px,100%)">
+<h2 id="paywallTitle">Período de teste encerrado</h2>
+<p id="paywallSub" class="muted">Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios por apenas <b>R$ 5,00 por 30 dias</b>.</p>
+<p class="muted">1. Faça o Pix de R$ 5,00.<br>2. Toque no botão abaixo e peça seu código no WhatsApp.<br>3. Digite o código recebido aqui para liberar mais 30 dias neste aparelho.</p>
+<a class="btn green" style="width:100%;text-align:center" target="_blank" rel="noopener" href="https://wa.me/5511910592208?text=Ol%C3%A1%21%20Fiz%20o%20Pix%20de%20R%24%205%2C00%20e%20quero%20o%20c%C3%B3digo%20de%20ativa%C3%A7%C3%A3o%20do%20Controle%20de%20Territ%C3%B3rios%20%2830%20dias%29%2C%20por%20favor.">Pedir código no WhatsApp</a>
+<div class="field" style="margin:16px 0 10px"><label>Código de ativação</label><input id="licenseCode" placeholder="Digite o código recebido" autocomplete="off" style="text-transform:uppercase"></div>
+<button class="btn" id="licenseBtn" style="width:100%" onclick="activateLicense()">Ativar código</button>
+<div id="licenseMsg" class="muted" style="margin-top:12px"></div>
+<button class="btn secondary" style="width:100%;margin-top:12px" onclick="backToLogin()">Voltar ao login</button>
+</div></div>
 <div id="authScreen"  style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Acesso do território</h2><p class="muted">Entre com e-mail e senha cadastrados pelo administrador.</p>
 <form id="loginForm"><div class="field" style="margin:12px 0"><label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="username" placeholder="Ex.: valdirmeira"></div>
 <div class="field" style="margin:12px 0"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
-<button class="btn" style="width:100%">Entrar</button></form><div id="authMsg" class="muted" style="margin-top:12px"></div></div></div>
+<button class="btn" style="width:100%">Entrar</button></form><div id="authMsg" class="muted" style="margin-top:12px"></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<button class="btn green" style="width:100%" onclick="enterDemo()">Entrar como teste (7 dias grátis)</button>
+<p class="muted" style="font-size:13px">Modo demonstração com mapas e dirigentes fictícios, sem acesso aos dados reais da congregação. Você também pode entrar com usuário <b>teste</b> e senha <b>teste</b>.</p>
+<div id="trialStatus" class="muted" style="font-size:13px"></div></div></div>
 <div class="layout hidden" id="appLayout"><nav>
 <button class="navbtn active" data-view="dashboard">▦ Visão geral</button>
 <button class="navbtn" data-view="maps">🗺️ Mapas / territórios</button>
@@ -183,6 +199,90 @@ const SUPABASE_KEY='sb_publishable_vMyY7rBOPp2blqEnrkRZJQ_NDuQ1btd';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let db={leaders:[],maps:[],movements:[],schedule:[],settings:null};
 let member=null;
+/* ===== Modelo comercial: demonstração + trial 7 dias + licença R$ 5/30 dias ===== */
+let demoMode=false;
+const TRIAL_KEY='controle_territorios_trial_inicio';
+const LIC_KEY='controle_territorios_licenca_expira';
+const DEMO_DB_KEY='controle_territorios_demo_db';
+const DAY_MS=86400000;
+const fmtDateBR=iso=>new Date(iso).toLocaleDateString('pt-BR');
+function licenseExpiry(){const v=localStorage.getItem(LIC_KEY);return v&&new Date(v)>new Date()?v:null}
+function trialState(){
+ const start=localStorage.getItem(TRIAL_KEY);
+ if(!start)return{started:false,active:false,daysLeft:7};
+ const end=new Date(start).getTime()+7*DAY_MS,left=end-Date.now();
+ return{started:true,active:left>0,daysLeft:Math.max(0,Math.ceil(left/DAY_MS)),end:new Date(end).toISOString()};
+}
+function demoSeed(){
+ const now=Date.now(),iso=d=>new Date(now-d*DAY_MS).toISOString();
+ const leaders=[
+  {id:'demo-l1',name:'Dirigente Exemplo 1',role:'Ancião',phone:'(11) 90000-0001',group:'Grupo Exemplo A',active:true},
+  {id:'demo-l2',name:'Dirigente Exemplo 2',role:'Servo ministerial',phone:'(11) 90000-0002',group:'Grupo Exemplo A',active:true},
+  {id:'demo-l3',name:'Publicadora Exemplo 3',role:'Pioneiro',phone:'(11) 90000-0003',group:'Grupo Exemplo B',active:true},
+  {id:'demo-l4',name:'Publicador Exemplo 4',role:'Publicador',phone:'(11) 90000-0004',group:'Grupo Exemplo B',active:true}];
+ const maps=[
+  {id:'demo-m1',number:'1',name:'Bairro Fictício Central',blocks:'Quadras A–D (exemplo)',type:'Residencial',leaderId:'demo-l1',cloud:'',notes:'Mapa fictício da demonstração.',status:'em_campo',lastOut:iso(2),lastReturn:iso(20),photo:''},
+  {id:'demo-m2',number:'2',name:'Jardim Exemplo',blocks:'Quadras E–H (exemplo)',type:'Residencial',leaderId:'demo-l2',cloud:'',notes:'',status:'disponivel',lastOut:iso(15),lastReturn:iso(14),photo:''},
+  {id:'demo-m3',number:'3',name:'Vila Demonstração',blocks:'Ruas 1 a 8 (exemplo)',type:'Comercial',leaderId:'demo-l3',cloud:'',notes:'',status:'disponivel',lastOut:iso(30),lastReturn:iso(29),photo:''},
+  {id:'demo-m4',number:'4',name:'Parque Fictício',blocks:'Quadras I–L (exemplo)',type:'Prédios / condomínios',leaderId:'demo-l4',cloud:'',notes:'',status:'em_campo',lastOut:iso(1),lastReturn:iso(25),photo:''},
+  {id:'demo-m5',number:'5',name:'Alto Exemplo',blocks:'Quadras M–P (exemplo)',type:'Residencial',leaderId:'demo-l1',cloud:'',notes:'',status:'disponivel',lastOut:null,lastReturn:null,photo:''},
+  {id:'demo-m6',number:'6',name:'Baixo Demonstração',blocks:'Ruas 9 a 14 (exemplo)',type:'Rural',leaderId:'',cloud:'',notes:'',status:'disponivel',lastOut:null,lastReturn:null,photo:''}];
+ const movements=[
+  {id:'demo-mov1',mapId:'demo-m1',leaderId:'demo-l1',outAt:iso(2),returnedAt:null,people:'Participantes de exemplo'},
+  {id:'demo-mov2',mapId:'demo-m4',leaderId:'demo-l4',outAt:iso(1),returnedAt:null,people:''},
+  {id:'demo-mov3',mapId:'demo-m2',leaderId:'demo-l2',outAt:iso(15),returnedAt:iso(14),people:''}];
+ const schedule=[1,2,3,4,5].map(wd=>({weekday:wd,period:'manha',leader_id:'demo-l'+((wd-1)%4+1),meeting_time:'09:00',meeting_place:'Salão do Reino (exemplo)'}));
+ return{leaders,maps,movements,schedule,settings:{congregation_name:'Congregação Exemplo (demonstração)',territory_servant:'Servo Exemplo'}};
+}
+function saveDemo(){if(!demoMode)return;try{localStorage.setItem(DEMO_DB_KEY,JSON.stringify(db))}catch(e){}}
+function updateDemoBanner(){
+ const lic=licenseExpiry(),t=trialState();
+ $('demoBannerText').textContent='🧪 MODO DEMONSTRAÇÃO — mapas e dirigentes fictícios; nenhum dado real da congregação é lido ou alterado. '
+  +(lic?'Licença ativa até '+fmtDateBR(lic)+'.':'Teste grátis: '+t.daysLeft+(t.daysLeft===1?' dia restante.':' dias restantes.'));
+}
+function updateTrialStatus(){
+ const el=$('trialStatus');if(!el)return;
+ const lic=licenseExpiry(),t=trialState();
+ el.textContent=lic?'Licença ativa neste aparelho até '+fmtDateBR(lic)+'.'
+  :!t.started?''
+  :t.active?'Teste grátis em andamento: '+t.daysLeft+(t.daysLeft===1?' dia restante':' dias restantes')+' neste aparelho.'
+  :'Teste grátis encerrado neste aparelho. Ative um código de R$ 5,00/30 dias para continuar a demonstração.';
+}
+window.showPaywall=early=>{
+ $('authScreen').classList.add('hidden');$('appLayout').classList.add('hidden');$('demoBanner').classList.add('hidden');
+ $('paywallScreen').classList.remove('hidden');
+ $('paywallTitle').textContent=early?'Ativar código — R$ 5,00 por 30 dias':'Período de teste encerrado';
+ $('paywallSub').innerHTML=early?'Digite o código recebido para liberar 30 dias neste aparelho.'
+  :'Seus 7 dias grátis terminaram. Continue usando o Controle de Territórios por apenas <b>R$ 5,00 por 30 dias</b>.';
+ $('licenseMsg').textContent='';
+};
+window.backToLogin=()=>{demoMode=false;$('paywallScreen').classList.add('hidden');$('appLayout').classList.add('hidden');$('demoBanner').classList.add('hidden');$('authScreen').classList.remove('hidden');updateTrialStatus()};
+window.activateLicense=async()=>{
+ const code=$('licenseCode').value.trim();
+ if(!code){$('licenseMsg').textContent='Digite o código de ativação.';return}
+ $('licenseBtn').disabled=true;$('licenseMsg').textContent='Verificando código...';
+ try{
+  const {data,error}=await sb.rpc('licenca_ativar',{p_app:'territorios',p_codigo:code});
+  if(error||!data?.ok){$('licenseMsg').textContent='❌ '+((data&&data.msg)||'Código inválido. Confira e tente novamente.');return}
+  if(data.expira_em)localStorage.setItem(LIC_KEY,data.expira_em);
+  $('licenseMsg').textContent='✅ Código ativado! '+(data.expira_em?'Válido até '+fmtDateBR(data.expira_em)+'.':'');
+  await enterDemo();
+ }catch(e){$('licenseMsg').textContent='❌ Não foi possível verificar o código. Confira sua internet e tente novamente.'}
+ finally{$('licenseBtn').disabled=false}
+};
+async function enterDemo(){
+ if(!licenseExpiry()){
+  const t=trialState();
+  if(!t.started)localStorage.setItem(TRIAL_KEY,new Date().toISOString());
+  else if(!t.active){showPaywall(false);return}
+ }
+ demoMode=true;
+ $('authScreen').classList.add('hidden');$('paywallScreen').classList.add('hidden');
+ $('appLayout').classList.remove('hidden');$('demoBanner').classList.remove('hidden');
+ await loadData();updateDemoBanner();updateTrialStatus();
+}
+window.enterDemo=enterDemo;
+
 const save=()=>{};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -248,7 +348,15 @@ window.editMap=id=>{const m=db.maps.find(x=>x.id===id);if(!m)return;editingMapId
 window.cancelEditMap=()=>{editingMapId='';pendingPhoto='';$('mapForm').reset();$('mapPreview').classList.add('hidden');
  $('mapFormTitle').textContent='Cadastrar mapa / território';$('mapSaveBtn').textContent='Salvar mapa';$('mapCancelEdit').classList.add('hidden');render()};
 $('mapForm').addEventListener('submit',async e=>{
- e.preventDefault();$('mapMsg').textContent='Salvando mapa na nuvem...';
+ e.preventDefault();
+ if(demoMode){
+  const data={number:$('mapNumber').value.trim(),name:$('mapName').value.trim(),blocks:$('mapBlocks').value.trim(),type:$('mapType').value,leaderId:$('mapLeader').value||'',cloud:$('mapCloud').value.trim(),notes:$('mapNotes').value.trim(),photo:pendingPhoto&&pendingPhoto.startsWith('data:')?pendingPhoto:(db.maps.find(x=>x.id===editingMapId)?.photo||'')};
+  if(editingMapId){const m=db.maps.find(x=>x.id===editingMapId);if(m)Object.assign(m,data)}
+  else db.maps.push({id:'demo-m'+Date.now(),status:'disponivel',lastOut:null,lastReturn:null,...data});
+  db.maps.sort((a,b)=>(parseInt(a.number,10)||0)-(parseInt(b.number,10)||0));
+  const wasEdit=!!editingMapId;saveDemo();cancelEditMap();$('mapMsg').textContent=wasEdit?'Mapa fictício atualizado (demonstração, só neste aparelho).':'Mapa fictício salvo (demonstração, só neste aparelho).';return;
+ }
+ $('mapMsg').textContent='Salvando mapa na nuvem...';
  const payload={number:$('mapNumber').value.trim(),name:$('mapName').value.trim(),blocks:$('mapBlocks').value.trim(),type:$('mapType').value,leader_id:$('mapLeader').value||null,cloud_url:$('mapCloud').value.trim()||null,notes:$('mapNotes').value.trim()||null};
  let rowId=editingMapId;
  if(editingMapId){const {error}=await sb.from('territorio_maps').update(payload).eq('id',editingMapId);if(error){$('mapMsg').textContent=error.message;return}}
@@ -269,6 +377,12 @@ window.cancelEditLeader=()=>{editingLeaderId='';$('leaderForm').reset();
  $('leaderFormTitle').textContent='Cadastrar dirigente de campo';$('leaderSaveBtn').textContent='Salvar dirigente';$('leaderCancelEdit').classList.add('hidden');render()};
 $('leaderForm').addEventListener('submit',async e=>{
  e.preventDefault();
+ if(demoMode){
+  const data={name:$('leaderName').value.trim(),role:$('leaderRole').value,phone:$('leaderPhone').value.trim(),group:$('leaderGroup').value.trim()};
+  if(editingLeaderId){const l=db.leaders.find(x=>x.id===editingLeaderId);if(l)Object.assign(l,data)}
+  else db.leaders.push({id:'demo-l'+Date.now(),active:true,...data});
+  saveDemo();cancelEditLeader();return;
+ }
  const payload={name:$('leaderName').value.trim(),role:$('leaderRole').value,phone:$('leaderPhone').value.trim()||null,group_name:$('leaderGroup').value.trim()||null};
  const q=editingLeaderId?sb.from('territorio_leaders').update(payload).eq('id',editingLeaderId):sb.from('territorio_leaders').insert({...payload,active:true});
  const {error}=await q;if(error){alert(error.message);return}
@@ -278,6 +392,12 @@ $('outForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const m=db.maps.find(x=>x.id===$('outMap').value);if(!m)return;
  if(m.status==='em_campo'){$('outMsg').textContent='Este mapa já está em campo. Registre o retorno primeiro.';return}
+ if(demoMode){
+  const when=new Date($('outWhen').value).toISOString();
+  db.movements.unshift({id:'demo-mov'+Date.now(),mapId:m.id,leaderId:$('outLeader').value||'',outAt:when,returnedAt:null,people:$('outPeople').value.trim()});
+  m.status='em_campo';m.lastOut=when;if($('outLeader').value)m.leaderId=$('outLeader').value;
+  saveDemo();render();$('outMsg').textContent='Saída fictícia registrada para '+mapLabel(m)+' (demonstração).';return;
+ }
  const when=new Date($('outWhen').value).toISOString();
  const {data:movement,error}=await sb.from('territorio_movements').insert({map_id:m.id,leader_id:$('outLeader').value||null,out_at:when,people:$('outPeople').value.trim()||null}).select('id').single();
  if(error){$('outMsg').textContent=error.message;return}
@@ -291,6 +411,12 @@ window.automaticAssignments=async()=>{
  if(!leaders.length){alert('Cadastre dirigentes ativos primeiro.');return}
  if(!maps.length){alert('Não há mapas disponíveis para designar.');return}
  if(!confirm('Designar automaticamente '+maps.length+' mapa(s) em sequência entre '+leaders.length+' dirigente(s)?'))return;
+ if(demoMode){
+  maps.forEach((map,i)=>{const leader=leaders[i%leaders.length],when=new Date().toISOString();
+   db.movements.unshift({id:'demo-mov'+Date.now()+'-'+i,mapId:map.id,leaderId:leader.id,outAt:when,returnedAt:null,people:'Designação automática (demonstração)'});
+   map.status='em_campo';map.lastOut=when;map.leaderId=leader.id});
+  saveDemo();render();$('autoMsg').textContent=maps.length+' designação(ões) fictícia(s) criada(s) em sequência (demonstração).';return;
+ }
  $('autoMsg').textContent='Criando designações em sequência...';
  let done=0;
  for(let i=0;i<maps.length;i++){
@@ -305,14 +431,15 @@ window.automaticAssignments=async()=>{
 };
 window.registerReturn=async id=>{
  const x=db.movements.find(y=>y.id===id);if(!x)return;
+ if(demoMode){const when=new Date().toISOString();x.returnedAt=when;const m=db.maps.find(y=>y.id===x.mapId);if(m){m.status='disponivel';m.lastReturn=when}saveDemo();render();return}
  const when=new Date().toISOString();
  await sb.from('territorio_movements').update({returned_at:when}).eq('id',id);
  await sb.from('territorio_maps').update({status:'disponivel',last_return:when}).eq('id',x.mapId);
  await loadData();
 };
-window.deleteMap=async id=>{if(confirm('Apagar este mapa e o histórico dele?')){const {error}=await sb.from('territorio_maps').delete().eq('id',id);if(error)alert(error.message);await loadData()}};
-window.deleteLeader=async id=>{if(confirm('Apagar este dirigente?')){const {error}=await sb.from('territorio_leaders').delete().eq('id',id);if(error)alert(error.message);await loadData()}};
-window.toggleLeader=async id=>{const l=db.leaders.find(x=>x.id===id);if(l)await sb.from('territorio_leaders').update({active:!l.active}).eq('id',id);await loadData()};
+window.deleteMap=async id=>{if(confirm('Apagar este mapa e o histórico dele?')){if(demoMode){db.maps=db.maps.filter(m=>m.id!==id);db.movements=db.movements.filter(x=>x.mapId!==id);saveDemo();render();return}const {error}=await sb.from('territorio_maps').delete().eq('id',id);if(error)alert(error.message);await loadData()}};
+window.deleteLeader=async id=>{if(confirm('Apagar este dirigente?')){if(demoMode){db.leaders=db.leaders.filter(l=>l.id!==id);saveDemo();render();return}const {error}=await sb.from('territorio_leaders').delete().eq('id',id);if(error)alert(error.message);await loadData()}};
+window.toggleLeader=async id=>{const l=db.leaders.find(x=>x.id===id);if(demoMode){if(l)l.active=!l.active;saveDemo();render();return}if(l)await sb.from('territorio_leaders').update({active:!l.active}).eq('id',id);await loadData()};
 function shareText(m,extra=''){
  return '🗺️ *Território em Campo*\n'+mapLabel(m)+'\nQuadras/ruas: '+(m.blocks||'-')+'\nTipo: '+m.type+'\nDirigente: '+leaderName(m.leaderId)
  +(m.cloud?'\nMapa na nuvem: '+m.cloud:'')+(extra?'\n'+extra:'');
@@ -386,6 +513,12 @@ function renderWeekSchedule(){
  }));
 }
 window.saveWeekSchedule=async()=>{
+ if(demoMode){
+  db.schedule=[];
+  for(const wd of WEEK_ORDER.filter(w=>w>=1&&w<=5))for(const [period] of PERIODS)
+   db.schedule.push({weekday:wd,period,leader_id:$('schedLeader'+wd+period).value||null,meeting_time:$('schedTime'+wd+period).value||null,meeting_place:$('schedPlace'+wd+period).value.trim()||null});
+  saveDemo();render();$('scheduleMsg').textContent='Dirigentes da semana salvos (demonstração, só neste aparelho).';return;
+ }
  for(const wd of WEEK_ORDER.filter(w=>w>=1&&w<=5)){
   for(const [period] of PERIODS){
    const payload={weekday:wd,period,leader_id:$('schedLeader'+wd+period).value||null,meeting_time:$('schedTime'+wd+period).value||null,meeting_place:$('schedPlace'+wd+period).value.trim()||null,updated_at:new Date().toISOString()};
@@ -506,6 +639,16 @@ window.printSheet=()=>{
  w.document.close();
 };
 async function loadData(){
+ if(demoMode){
+  try{const saved=JSON.parse(localStorage.getItem(DEMO_DB_KEY)||'null');
+   db=(saved&&Array.isArray(saved.maps)&&Array.isArray(saved.leaders)&&Array.isArray(saved.movements))?saved:demoSeed();
+  }catch(e){db=demoSeed()}
+  if(!Array.isArray(db.schedule))db.schedule=[];
+  const st=db.settings||{};
+  $('congregationName').value=st.congregation_name||'';$('territoryServant').value=st.territory_servant||'';
+  $('headerSub').textContent=(st.congregation_name||'Demonstração')+(st.territory_servant?' · Servo de Território: '+st.territory_servant:'');
+  saveDemo();render();return;
+ }
  const [leaders,maps,movements]=await Promise.all([
   sb.from('territorio_leaders').select('*').order('name'),
   sb.from('territorio_maps').select('*').order('number'),
@@ -531,7 +674,7 @@ async function sha256Hex(text){
  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
-window.sendAssignmentWhats=async movementId=>{
+window.sendAssignmentWhats=async movementId=>{if(demoMode){alert('Modo demonstração: o link privado de designação só é gerado no acesso real da congregação.');return}
  const x=db.movements.find(y=>y.id===movementId);if(!x)return;
  const m=db.maps.find(y=>y.id===x.mapId);
  const leader=db.leaders.find(l=>l.id===x.leaderId);
@@ -551,7 +694,7 @@ window.sendAssignmentWhats=async movementId=>{
  const full=digits.startsWith('55')?digits:'55'+digits;
  window.open('https://wa.me/'+full+'?text='+encodeURIComponent(text),'_blank');
 };
-window.revokeAssignmentLink=async movementId=>{
+window.revokeAssignmentLink=async movementId=>{if(demoMode){alert('Modo demonstração: nenhum link real existe para revogar.');return}
  if(!confirm('Revogar o link desta designação? Quem tiver o link não conseguirá mais ver o mapa.'))return;
  const {error}=await sb.from('territorio_assignment_tokens').update({revoked_at:new Date().toISOString()}).eq('movement_id',movementId).is('revoked_at',null);
  alert(error?error.message:'Link revogado. Para liberar de novo, envie um novo link pelo WhatsApp.');
@@ -584,6 +727,11 @@ async function boot(){
 }
 $('settingsForm').addEventListener('submit',async e=>{
  e.preventDefault();
+ if(demoMode){
+  db.settings={congregation_name:$('congregationName').value.trim(),territory_servant:$('territoryServant').value.trim()};
+  $('headerSub').textContent=(db.settings.congregation_name||'Demonstração')+(db.settings.territory_servant?' · Servo de Território: '+db.settings.territory_servant:'');
+  saveDemo();$('settingsMsg').textContent='Salvo na demonstração (só neste aparelho).';renderSheet();return;
+ }
  const payload={id:1,congregation_name:$('congregationName').value.trim(),territory_servant:$('territoryServant').value.trim(),updated_at:new Date().toISOString()};
  const {error}=await sb.from('territorio_settings').upsert(payload);
  $('settingsMsg').textContent=error?error.message:'Congregação e Servo de Território salvos.';
@@ -592,13 +740,14 @@ $('settingsForm').addEventListener('submit',async e=>{
 $('loginForm').addEventListener('submit',async e=>{
  e.preventDefault();$('authMsg').textContent='Verificando acesso...';
  let loginId=$('loginEmail').value.trim().toLowerCase().replace(/\s+/g,'');
+ if(loginId==='teste'&&$('loginPassword').value==='teste'){await enterDemo();return}
  if(!loginId.includes('@'))loginId=loginId+'@controle-territorio.app';
  const {error}=await sb.auth.signInWithPassword({email:loginId,password:$('loginPassword').value});
  if(error){$('authMsg').textContent='Não foi possível entrar. Confira usuário e senha.';return}
  await boot();
 });
-$('logoutBtn').onclick=async()=>{await sb.auth.signOut();location.reload()};
+$('logoutBtn').onclick=async()=>{if(demoMode){location.reload();return}await sb.auth.signOut();location.reload()};
 const assignmentToken=new URLSearchParams(location.search).get('designacao');
 if(assignmentToken){history.replaceState({},'',location.pathname);showAssignment(assignmentToken)}
-else sb.auth.getSession().then(({data:{session}})=>{if(session)boot()});
+else{updateTrialStatus();sb.auth.getSession().then(({data:{session}})=>{if(session)boot()})}
 </script></body></html>
