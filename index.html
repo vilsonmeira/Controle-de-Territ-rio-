@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#123e70"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script><title>Controle de Territórios</title>
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Controle de Territórios">
 <meta name="application-name" content="Controle de Territórios">
@@ -27,7 +27,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 @media(max-width:800px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto}.navbtn{white-space:nowrap;width:auto}.main{padding:14px}}
 @media print{body>*{display:none!important}#printArea{display:block!important}}
 </style></head><body>
-<header><div class="row"><img src="icon-192.png" alt="Ícone Controle de Territórios" width="48" height="48" style="border-radius:12px"><div><h1 style="margin:0">Controle de Territórios</h1><small id="headerSub">Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></div></div></header>
+<header><div class="row"><img src="icon.svg" alt="Ícone Controle de Territórios" width="48" height="48" style="border-radius:12px"><div><h1 style="margin:0">Controle de Territórios</h1><small id="headerSub">Controle de mapas, dirigentes e saída/retorno do serviço de campo</small></div></div></header>
 <div id="authScreen" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Acesso do território</h2><p class="muted">Entre com e-mail e senha cadastrados pelo administrador.</p>
 <form id="loginForm"><div class="field" style="margin:12px 0"><label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="username" placeholder="Ex.: valdirmeira"></div>
 <div class="field" style="margin:12px 0"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
