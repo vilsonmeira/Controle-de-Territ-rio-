@@ -72,10 +72,13 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <form id="loginForm"><div class="field" style="margin:12px 0"><label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="username" placeholder="Ex.: valdirmeira"></div>
 <div class="field" style="margin:12px 0"><label>Senha</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
 <button class="btn" style="width:100%">Entrar</button></form><div id="authMsg" class="muted" style="margin-top:12px"></div>
+<button type="button" class="btn secondary" style="width:100%;margin-top:12px" id="forgotBtn">Esqueci minha senha</button>
+<a class="btn green" style="width:100%;text-align:center;margin-top:10px" target="_blank" rel="noopener" href="https://wa.me/5511910592208?text=Ol%C3%A1%21%20Esqueci%20minha%20senha%20do%20Controle%20de%20Territ%C3%B3rios.%20Pode%20me%20ajudar%20a%20redefinir%2C%20por%20favor%3F">💬 Pedir ajuda no WhatsApp</a>
 <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
 <button class="btn green" style="width:100%" onclick="enterDemo()">Entrar como teste (7 dias grátis)</button>
 <p class="muted" style="font-size:13px">Modo demonstração com mapas e dirigentes fictícios, sem acesso aos dados reais da congregação. Você também pode entrar com usuário <b>teste</b> e senha <b>teste</b>.</p>
 <div id="trialStatus" class="muted" style="font-size:13px"></div></div></div>
+<div id="resetScreen" class="hidden" style="min-height:70vh;display:grid;place-items:center;padding:20px"><div class="card" style="width:min(430px,100%)"><h2>Definir nova senha</h2><p class="muted">Crie uma senha nova para acessar o Controle de Territórios.</p><form id="resetForm"><div class="field" style="margin:12px 0"><label>Nova senha</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" required></div><div class="field" style="margin:12px 0"><label>Confirmar nova senha</label><input id="newPassword2" type="password" autocomplete="new-password" minlength="8" required></div><button class="btn" style="width:100%">Salvar nova senha</button></form><div id="resetMsg" class="muted" style="margin-top:12px"></div></div></div>
 <div class="layout hidden" id="appLayout"><nav>
 <button class="navbtn active" data-view="dashboard">▦ Visão geral</button>
 <button class="navbtn" data-view="maps">🗺️ Mapas / territórios</button>
@@ -747,7 +750,13 @@ $('loginForm').addEventListener('submit',async e=>{
  await boot();
 });
 $('logoutBtn').onclick=async()=>{if(demoMode){location.reload();return}await sb.auth.signOut();location.reload()};
+/* ===== Esqueci minha senha (e-mail + WhatsApp) ===== */
+function showResetPassword(){$('authScreen').classList.add('hidden');$('appLayout').classList.add('hidden');$('resetScreen').classList.remove('hidden')}
+$('forgotBtn').onclick=async()=>{let loginId=$('loginEmail').value.trim().toLowerCase().replace(/\s+/g,'');if(!loginId||loginId==='teste'){$('authMsg').textContent='Digite seu usuário ou e-mail acima e toque em “Esqueci minha senha”.';$('loginEmail').focus();return}if(!loginId.includes('@'))loginId=loginId+'@controle-territorio.app';$('forgotBtn').disabled=true;$('authMsg').textContent='Enviando link de redefinição...';try{await sb.auth.resetPasswordForEmail(loginId,{redirectTo:location.origin+location.pathname})}catch(e){} $('forgotBtn').disabled=false;$('authMsg').textContent='Se o e-mail estiver cadastrado, enviamos um link para redefinir a senha. Confira sua caixa de entrada e o spam. Se você entra só com usuário (sem e-mail real), peça ajuda no WhatsApp.'};
+$('resetForm').addEventListener('submit',async e=>{e.preventDefault();const p1=$('newPassword').value,p2=$('newPassword2').value;if(p1.length<8){$('resetMsg').textContent='A senha deve ter pelo menos 8 caracteres.';return}if(p1!==p2){$('resetMsg').textContent='As senhas não coincidem.';return}const {error}=await sb.auth.updateUser({password:p1});if(error){$('resetMsg').textContent='Não foi possível atualizar a senha. Peça um novo link e tente novamente.';return}await sb.auth.signOut();history.replaceState({},'',location.pathname);$('resetMsg').textContent='Senha atualizada! Voltando ao login...';setTimeout(()=>location.replace(location.pathname),1200)});
+sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')showResetPassword()});
 const assignmentToken=new URLSearchParams(location.search).get('designacao');
 if(assignmentToken){history.replaceState({},'',location.pathname);showAssignment(assignmentToken)}
+else if(location.hash.includes('type=recovery')){showResetPassword()}
 else{updateTrialStatus();sb.auth.getSession().then(({data:{session}})=>{if(session)boot()})}
 </script></body></html>
