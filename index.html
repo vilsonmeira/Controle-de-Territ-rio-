@@ -53,7 +53,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 <button class="navbtn" data-view="maps">🗺️ Mapas / territórios</button>
 <button class="navbtn" data-view="leaders">👥 Dirigentes de campo</button>
 <button class="navbtn" data-view="movements">↔ Entrada e saída</button>
-<button class="navbtn" data-view="share">💬 Compartilhar</button><button class="navbtn" data-view="settings">⚙ Congregação</button><button class="navbtn" id="logoutBtn">⎋ Sair</button>
+<button class="navbtn" data-view="share">💬 Compartilhar</button><button class="navbtn" data-view="schedule">🗓 Folha de designações</button><button class="navbtn" data-view="settings">⚙ Congregação</button><button class="navbtn" id="logoutBtn">⎋ Sair</button>
 </nav><main class="main">
 
 <section id="dashboard" class="view">
@@ -135,6 +135,17 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 </div></div>
 </section>
 
+<section id="schedule" class="view hidden">
+<div class="panel"><h3>Dirigentes por dia da semana</h3>
+<p class="muted">Escolha o dirigente de cada dia, de segunda a domingo. A folha do mês é montada automaticamente, incluindo os feriados.</p>
+<div id="weekScheduleForm"></div>
+<div class="row" style="margin-top:12px"><button class="btn" onclick="saveWeekSchedule()">Salvar dirigentes da semana</button></div>
+<div id="scheduleMsg" class="muted" style="margin-top:10px"></div></div>
+<div class="panel"><div class="row between"><h3>Folha de designações do mês</h3>
+<div class="row"><input type="month" id="sheetMonth"><button class="btn secondary" onclick="renderSheet()">Atualizar folha</button>
+<button class="btn" onclick="printSheet()">Imprimir folha</button></div></div>
+<div id="sheetArea" style="margin-top:14px"></div></div>
+</section>
 <section id="settings" class="view hidden">
 <div class="panel"><h3>Congregação e Servo de Território</h3>
 <form id="settingsForm" class="form">
@@ -149,7 +160,7 @@ input,select,textarea{padding:11px;border:1px solid #cbd7e4;border-radius:9px;fo
 const SUPABASE_URL='https://zeejleodbzmtvtowwhaq.supabase.co';
 const SUPABASE_KEY='sb_publishable_vMyY7rBOPp2blqEnrkRZJQ_NDuQ1btd';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let db={leaders:[],maps:[],movements:[]};
+let db={leaders:[],maps:[],movements:[],schedule:[],settings:null};
 let member=null;
 const save=()=>{};
 const $=id=>document.getElementById(id);
@@ -195,6 +206,7 @@ function render(){
  $('leadersList').innerHTML=db.leaders.map(l=>'<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(l.name)+'</b><div class="muted">'+esc(l.role)+' · '+esc(l.group||'')+' · '+esc(l.phone||'sem telefone')+'</div></div><div class="row"><span class="pill '+(l.active?'green':'amber')+'">'+(l.active?'ativo':'inativo')+'</span><button class="btn secondary" onclick="editLeader(\''+l.id+'\')">Editar</button><button class="btn secondary" onclick="toggleLeader(\''+l.id+'\')">'+(l.active?'Desativar':'Ativar')+'</button><button class="btn danger" onclick="deleteLeader(\''+l.id+'\')">Apagar</button></div></div>').join('')||'<p class="muted">Nenhum dirigente cadastrado.</p>';
  const open=db.movements.filter(x=>!x.returnedAt);
  $('inFieldList').innerHTML=open.map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div class="row between" style="padding:11px;border-bottom:1px solid var(--line)"><div><b>'+esc(m?mapLabel(m):'Mapa')+'</b><div class="muted">Saiu com '+esc(leaderName(x.leaderId))+' em '+new Date(x.outAt).toLocaleString('pt-BR')+(x.people?' · '+esc(x.people):'')+'</div></div><button class="btn green" onclick="sendAssignmentWhats(\''+x.id+'\')">Enviar link no WhatsApp</button><button class="btn warn" onclick="revokeAssignmentLink(\''+x.id+'\')">Revogar link</button><button class="btn secondary" onclick="registerReturn(\''+x.id+'\')">Registrar retorno</button></div>'}).join('')||'<p class="muted">Nenhum mapa em campo agora.</p>';
+ renderWeekSchedule();renderSheet();
  $('historyList').innerHTML=db.movements.slice().reverse().map(x=>{const m=db.maps.find(y=>y.id===x.mapId);return '<div style="padding:10px;border-bottom:1px solid var(--line)"><b>'+esc(m?mapLabel(m):'Mapa')+'</b> · '+esc(leaderName(x.leaderId))+'<div class="muted">Saída: '+new Date(x.outAt).toLocaleString('pt-BR')+' · Retorno: '+(x.returnedAt?new Date(x.returnedAt).toLocaleString('pt-BR'):'em campo')+(x.people?' · '+esc(x.people):'')+'</div></div>'}).join('')||'<p class="muted">Sem movimentações ainda.</p>';
 }
 $('mapSearch').addEventListener('input',render);
@@ -292,7 +304,78 @@ window.exportData=()=>{
  a.download='territorio-em-campo-backup.json';a.click();
 };
 window.importData=()=>alert('Na versão online os dados ficam na nuvem; use Exportar backup para guardar uma cópia.');
+$('sheetMonth').value=new Date().toISOString().slice(0,7);
 $('outWhen').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+const WEEKDAYS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+const WEEK_ORDER=[1,2,3,4,5,6,0];
+function easterSunday(year){
+ const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),
+ g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,
+ m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+ return new Date(year,month-1,day);
+}
+function holidaysOf(year){
+ const fixed=[[1,1,'Confraternização Universal'],[4,21,'Tiradentes'],[5,1,'Dia do Trabalho'],[9,7,'Independência do Brasil'],
+ [10,12,'Nossa Senhora Aparecida'],[11,2,'Finados'],[11,15,'Proclamação da República'],[11,20,'Consciência Negra'],[12,25,'Natal']];
+ const map={};
+ fixed.forEach(([mo,da,name])=>map[year+'-'+String(mo).padStart(2,'0')+'-'+String(da).padStart(2,'0')]=name);
+ const easter=easterSunday(year);
+ const add=(offset,name)=>{const d=new Date(easter);d.setDate(d.getDate()+offset);
+  map[d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')]=name};
+ add(-48,'Carnaval (segunda)');add(-47,'Carnaval (terça)');add(-2,'Sexta-feira Santa');add(60,'Corpus Christi');
+ return map;
+}
+function renderWeekSchedule(){
+ const el=$('weekScheduleForm');if(!el)return;
+ const opts='<option value="">Sem designação</option>'+db.leaders.filter(l=>l.active).map(l=>'<option value="'+l.id+'">'+esc(l.name)+' ('+esc(l.role)+')</option>').join('');
+ el.innerHTML=WEEK_ORDER.map(wd=>{
+  const row=db.schedule.find(s=>s.weekday===wd)||{};
+  return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="field"><label>'+WEEKDAYS[wd]+' — dirigente</label>'
+  +'<select id="schedLeader'+wd+'">'+opts+'</select></div>'
+  +'<div class="field"><label>Horário</label><input id="schedTime'+wd+'" type="time" value="'+esc(row.meeting_time||'')+'"></div>'
+  +'<div class="field"><label>Local de reunião</label><input id="schedPlace'+wd+'" value="'+esc(row.meeting_place||'')+'" placeholder="Ex.: Salão do Reino"></div></div>';
+ }).join('');
+ WEEK_ORDER.forEach(wd=>{const row=db.schedule.find(s=>s.weekday===wd);if(row?.leader_id)$('schedLeader'+wd).value=row.leader_id});
+}
+window.saveWeekSchedule=async()=>{
+ for(const wd of WEEK_ORDER){
+  const payload={weekday:wd,leader_id:$('schedLeader'+wd).value||null,meeting_time:$('schedTime'+wd).value||null,meeting_place:$('schedPlace'+wd).value.trim()||null,updated_at:new Date().toISOString()};
+  const {error}=await sb.from('territorio_weekly_schedule').upsert(payload);
+  if(error){$('scheduleMsg').textContent=error.message;return}
+ }
+ $('scheduleMsg').textContent='Dirigentes da semana salvos.';
+ await loadData();
+};
+function sheetHtml(){
+ const monthVal=$('sheetMonth')?.value||new Date().toISOString().slice(0,7);
+ const [year,month]=monthVal.split('-').map(Number);
+ const holidays=holidaysOf(year);
+ const monthName=new Date(year,month-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+ const lastDay=new Date(year,month,0).getDate();
+ let rows='';
+ for(let day=1;day<=lastDay;day++){
+  const date=new Date(year,month-1,day),wd=date.getDay();
+  const key=year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  const holiday=holidays[key];
+  const row=db.schedule.find(s=>s.weekday===wd)||{};
+  const leader=db.leaders.find(l=>l.id===row.leader_id);
+  rows+='<tr'+(holiday?' style="background:#fff3dd"':'')+'><td>'+String(day).padStart(2,'0')+'/'+String(month).padStart(2,'0')+'</td>'
+   +'<td>'+WEEKDAYS[wd]+(holiday?' <span class="pill amber">Feriado: '+esc(holiday)+'</span>':'')+'</td>'
+   +'<td><b>'+esc(leader?.name||'—')+'</b>'+(leader?' <span class="muted">('+esc(leader.role)+')</span>':'')+'</td>'
+   +'<td>'+esc(row.meeting_time||'')+'</td><td>'+esc(row.meeting_place||'')+'</td></tr>';
+ }
+ const cong=db.settings?.congregation_name||'';
+ const servant=db.settings?.territory_servant||'';
+ return '<h3 style="margin:0 0 4px">Folha de Designações — '+esc(monthName)+'</h3>'
+  +'<div class="muted" style="margin-bottom:12px">'+esc(cong)+(servant?' · Servo de Território: '+esc(servant):'')+'</div>'
+  +'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Data</th><th>Dia</th><th>Dirigente</th><th>Horário</th><th>Local</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+window.renderSheet=()=>{const el=$('sheetArea');if(el)el.innerHTML=sheetHtml()};
+window.printSheet=()=>{
+ const w=window.open('','_blank');
+ w.document.write('<title>Folha de Designações</title><style>body{font:14px Arial}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:7px;text-align:left}.muted{color:#555}.pill{background:#fff3dd;padding:2px 7px;border-radius:99px;font-size:11px}</style>'+sheetHtml()+'<script>print()<\/script>');
+ w.document.close();
+};
 async function loadData(){
  const [leaders,maps,movements]=await Promise.all([
   sb.from('territorio_leaders').select('*').order('name'),
@@ -307,7 +390,9 @@ async function loadData(){
   const byPath={};(signed||[]).forEach(s=>{if(s.signedUrl)byPath[s.path]=s.signedUrl});
   db.maps.forEach(m=>m.photo=byPath[m.photo_path]||'');
  }
+ const {data:schedule}=await sb.from('territorio_weekly_schedule').select('*').order('weekday');db.schedule=schedule||[];
  const {data:settings}=await sb.from('territorio_settings').select('*').eq('id',1).maybeSingle();
+ db.settings=settings||null;
  if(settings){$('congregationName').value=settings.congregation_name||'';$('territoryServant').value=settings.territory_servant||'';
   $('headerSub').textContent=(settings.congregation_name?settings.congregation_name+' · ':'')+(settings.territory_servant?'Servo de Território: '+settings.territory_servant:'Controle de mapas e serviço de campo');}
  db.movements=(movements.data||[]).map(x=>({...x,mapId:x.map_id,leaderId:x.leader_id,outAt:x.out_at,returnedAt:x.returned_at}));
